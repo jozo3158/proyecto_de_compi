@@ -1,0 +1,5 @@
+TABLA: tb_analisis
+
+idregistro | idcategoria
+1 | 1
+2 | 2

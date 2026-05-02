@@ -1,0 +1,174 @@
+import java_cup.runtime.*;
+import java.util.*;
+
+parser code {:
+    public void syntax_error(Symbol s){
+        System.out.println("❌ Error de sintaxis en: " + s.value);
+    }
+:};
+
+/* Terminales */
+terminal CREATE, DATABASE, USE, TABLE;
+terminal INSERT, INTO, VALUES;
+terminal SELECT, FROM;
+terminal INT, VARCHAR;
+
+terminal LPAREN, RPAREN, COMMA, SEMICOLON, ASTERISK;
+
+terminal ID, NUMBER, STRING;
+
+/* No terminales */
+non terminal programa;
+non terminal lista_sentencias;
+non terminal sentencia;
+non terminal create_db_stmt;
+non terminal use_stmt;
+non terminal create_table_stmt;
+non terminal insert_stmt;
+non terminal select_stmt;
+non terminal lista_columnas_def;
+non terminal columna_def;
+non terminal tipo_opt;
+non terminal lista_ids;
+non terminal lista_valores;
+non terminal valor;
+
+start with programa;
+
+/* Programa: varias sentencias */
+programa ::=
+      lista_sentencias
+    ;
+
+lista_sentencias ::=
+      sentencia
+    | lista_sentencias sentencia
+    ;
+
+/* Una sentencia termina en ; */
+sentencia ::=
+      create_db_stmt SEMICOLON
+    | use_stmt SEMICOLON
+    | create_table_stmt SEMICOLON
+    | insert_stmt SEMICOLON
+    | select_stmt SEMICOLON
+    ;
+
+/* CREATE DATABASE nombre */
+create_db_stmt ::=
+      CREATE DATABASE ID
+      {:
+         DatabaseEngine.createDatabase($3.toString());
+      :}
+    ;
+
+/* USE nombre */
+use_stmt ::=
+      USE ID
+      {:
+         DatabaseEngine.useDatabase($2.toString());
+      :}
+    ;
+
+/* CREATE TABLE tabla (columna [, columna]...) */
+/* Tipos se ignoran, solo se guardan nombres de columnas */
+create_table_stmt ::=
+      CREATE TABLE ID LPAREN lista_columnas_def RPAREN
+      {:
+         DatabaseEngine.createTable($3.toString(), $5);
+      :}
+    ;
+
+/* Lista de definiciones de columnas */
+lista_columnas_def ::=
+      columna_def
+      {:
+         List<String> cols = new ArrayList<>();
+         cols.add((String)$1);
+         RESULT = cols;
+      :}
+    | lista_columnas_def COMMA columna_def
+      {:
+         List<String> cols = (List<String>)$1;
+         cols.add((String)$3);
+         RESULT = cols;
+      :}
+    ;
+
+/* columna_def: ID [tipo] */
+columna_def ::=
+      ID tipo_opt
+      {:
+         RESULT = $1.toString();
+      :}
+    ;
+
+/* tipo_opt: vacío | INT | VARCHAR(NUMBER) */
+tipo_opt ::=
+      /* empty */
+    | INT
+    | VARCHAR LPAREN NUMBER RPAREN
+    ;
+
+/* INSERT INTO tabla (col1, col2, ...) VALUES (v1, v2, ...) */
+insert_stmt ::=
+      INSERT INTO ID LPAREN lista_ids RPAREN VALUES LPAREN lista_valores RPAREN
+      {:
+         List<String> cols = (List<String>)$5;
+         List<Object> vals = (List<Object>)$9;
+         DatabaseEngine.insert($3.toString(), vals, cols);
+      :}
+    ;
+
+/* lista_ids: ID [, ID]* */
+lista_ids ::=
+      ID
+      {:
+         List<String> cols = new ArrayList<>();
+         cols.add($1.toString());
+         RESULT = cols;
+      :}
+    | lista_ids COMMA ID
+      {:
+         List<String> cols = (List<String>)$1;
+         cols.add($3.toString());
+         RESULT = cols;
+      :}
+    ;
+
+/* lista_valores: valor [, valor]* */
+lista_valores ::=
+      valor
+      {:
+         List<Object> vals = new ArrayList<>();
+         vals.add($1);
+         RESULT = vals;
+      :}
+    | lista_valores COMMA valor
+      {:
+         List<Object> vals = (List<Object>)$1;
+         vals.add($3);
+         RESULT = vals;
+      :}
+    ;
+
+/* valor: STRING o NUMBER */
+valor ::=
+      STRING
+      {:
+         // quitamos comillas si quieres, pero por ahora lo dejamos tal cual
+         RESULT = $1.toString();
+      :}
+    | NUMBER
+      {:
+         RESULT = $1;
+      :}
+    ;
+
+/* SELECT * FROM tabla */
+select_stmt ::=
+      SELECT ASTERISK FROM ID
+      {:
+         DatabaseEngine.selectAll($4.toString());
+      :}
+    ;

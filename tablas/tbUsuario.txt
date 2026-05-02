@@ -1,0 +1,6 @@
+TABLA: tbUsuario
+
+idUsuario | PrimerNombre | SegundoNombre | PrimerApellido | SegundoApellido | FechaNacimiento | Genero | Correo | Telefono | FechaRegistro | idSucursal
+1 | Juan | Carlos | Pérez | López | 1995/06/15 | M | juanp@mail.com | 55551111 | 2024/04/01 | 1
+2 | María | Fernanda | Gómez | Ruiz | 1998/02/20 | F | maria@mail.com | 55552222 | 2024/04/02 | 1
+3 | María | Angelica | Mendez | Lopez | 1998/02/20 | F | maria@gmail.com | 11112222 | 2024/04/02 | 1

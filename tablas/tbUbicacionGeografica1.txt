@@ -1,0 +1,5 @@
+TABLA: tbUbicacionGeografica1
+
+idUbigeo1 | NombreUbigeo
+1 | Guatemala
+2 | Sacatepéquez

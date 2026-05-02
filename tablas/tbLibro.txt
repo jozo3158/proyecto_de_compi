@@ -1,0 +1,6 @@
+TABLA: tbLibro
+
+idLibro | Titulo | Autor | ISBN | AnioPublicacion | idCategoria | idEstado
+1 | Introducción a la Física | Isaac Newton | ISBN001 | 2010 | 1 | 1
+2 | Historia de Guatemala | Severo Martínez | ISBN002 | 2005 | 2 | 1
+3 | Don Quijote de la Mancha | Miguel de Cervantes | ISBN003 | 1605 | 3 | 1

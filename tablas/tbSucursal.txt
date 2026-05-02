@@ -1,0 +1,4 @@
+TABLA: tbSucursal
+
+idSucursal | NombreSucursal | Direccion | Telefono
+1 | Biblioteca Central | Zona 1 Ciudad | 22334455

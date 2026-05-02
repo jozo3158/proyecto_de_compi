@@ -1,0 +1,7 @@
+TABLA: tbCategoriaLibro
+
+idCategoria | NombreCategoria | idEstado
+1 | Ciencia | 1
+2 | Historia | 1
+3 | Literatura | 1
+4 | Matemáticas | 1

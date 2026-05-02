@@ -1,0 +1,7 @@
+TABLA: tbEstado
+
+idEstado | Estado
+1 | Activo
+2 | Inactivo
+3 | Prestado
+4 | Devuelto

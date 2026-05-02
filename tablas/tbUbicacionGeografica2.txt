@@ -1,0 +1,6 @@
+TABLA: tbUbicacionGeografica2
+
+idUbigeo2 | idUbigeo1 | Nombre
+
+3 | 3 | zacapa
+3 | 3 | PETEN

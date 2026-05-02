@@ -1,0 +1,1432 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Analizador SQL — JFlex + CUP + DB</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg:        #0d0f14;
+    --surface:   #13161e;
+    --card:      #1a1e2a;
+    --border:    #2a2f40;
+    --accent:    #00c8ff;
+    --accent2:   #00ff9d;
+    --warn:      #ff4d6d;
+    --text:      #cdd6f4;
+    --muted:     #6c7086;
+    --mono:      'Share Tech Mono', monospace;
+    --sans:      'Rajdhani', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    background-image:
+      linear-gradient(rgba(0,200,255,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,200,255,.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  header {
+    position: relative; z-index: 10;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    display: flex;
+    align-items: center;
+    gap: 1.2rem;
+    height: 68px;
+  }
+  .logo-box {
+    width: 44px; height: 44px;
+    background: linear-gradient(135deg, var(--accent), #005f80);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono);
+    font-size: .7rem; color: #fff; letter-spacing: -.5px;
+    flex-shrink: 0;
+  }
+  .uni-name { line-height: 1.2; }
+  .uni-name strong { font-size: 1rem; font-weight: 700; color: #fff; }
+  .uni-name span { font-size: .75rem; color: var(--muted); }
+  .header-title {
+    margin-left: auto;
+    font-size: 1.05rem; font-weight: 600;
+    color: var(--accent);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  /* ── Tab Navigation ── */
+  .tab-nav {
+    position: relative; z-index: 10;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    padding: 0 2rem;
+    gap: 0;
+  }
+  .tab-btn {
+    background: transparent;
+    border: none;
+    border-bottom: 3px solid transparent;
+    color: var(--muted);
+    font-family: var(--sans);
+    font-size: .9rem;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    padding: 1rem 1.5rem;
+    cursor: pointer;
+    transition: color .2s, border-color .2s;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+  .tab-btn .tab-icon { margin-right: .4rem; }
+
+  /* ── Main layout ── */
+  main {
+    position: relative; z-index: 5;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem 3rem;
+  }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  h1.page-title {
+    text-align: center;
+    font-size: clamp(1.6rem, 3vw, 2.4rem);
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #fff;
+    margin-bottom: 2rem;
+    text-transform: uppercase;
+  }
+  h1.page-title span { color: var(--accent); }
+
+  /* ── Two-column grid ── */
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+  }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+
+  /* ── Card ── */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .card-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--accent);
+    display: flex; align-items: center; gap: .5rem;
+  }
+  .card-title::before {
+    content: '';
+    display: inline-block;
+    width: 4px; height: 18px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+
+  textarea {
+    width: 100%;
+    background: #0d0f14;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: .88rem;
+    line-height: 1.7;
+    padding: 1rem;
+    resize: vertical;
+    outline: none;
+    transition: border-color .2s;
+    min-height: 180px;
+  }
+  textarea:focus { border-color: var(--accent); }
+  textarea::placeholder { color: var(--muted); }
+
+  .btn-row {
+    display: flex; gap: .75rem; flex-wrap: wrap;
+  }
+  button {
+    font-family: var(--sans);
+    font-size: .95rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: .6rem 1.8rem;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: transform .1s, box-shadow .2s, opacity .2s;
+  }
+  button:active { transform: scale(.97); }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #000;
+    box-shadow: 0 0 20px rgba(0,200,255,.3);
+  }
+  .btn-primary:hover { box-shadow: 0 0 30px rgba(0,200,255,.55); }
+
+  .btn-success {
+    background: var(--accent2);
+    color: #000;
+    box-shadow: 0 0 20px rgba(0,255,157,.3);
+  }
+  .btn-success:hover { box-shadow: 0 0 30px rgba(0,255,157,.55); }
+
+  .btn-danger {
+    background: var(--warn);
+    color: #fff;
+    box-shadow: 0 0 20px rgba(255,77,109,.3);
+  }
+  .btn-danger:hover { box-shadow: 0 0 30px rgba(255,77,109,.55); }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+
+  .btn-example {
+    background: transparent;
+    color: var(--accent2);
+    border: 1px solid rgba(0,255,157,.3);
+    font-size: .78rem;
+    padding: .45rem 1rem;
+  }
+  .btn-example:hover { background: rgba(0,255,157,.07); }
+
+  .btn-sm {
+    font-size: .75rem;
+    padding: .3rem .9rem;
+    letter-spacing: .5px;
+  }
+
+  .output-box {
+    background: #0d0f14;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: var(--mono);
+    font-size: .84rem;
+    line-height: 1.8;
+    padding: 1rem;
+    min-height: 140px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    transition: border-color .3s;
+  }
+  .output-box.ok   { border-color: var(--accent2); }
+  .output-box.err  { border-color: var(--warn); }
+
+  .log-box {
+    background: #0a0c10;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: var(--mono);
+    font-size: .8rem;
+    line-height: 1.9;
+    padding: 1rem;
+    min-height: 340px;
+    max-height: 460px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .log-box::-webkit-scrollbar { width: 6px; }
+  .log-box::-webkit-scrollbar-track { background: transparent; }
+  .log-box::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .tok-ok      { color: var(--accent2); }
+  .tok-err     { color: var(--warn); }
+  .tok-info    { color: var(--accent); }
+  .tok-muted   { color: var(--muted); }
+  .tok-warn    { color: #f9a825; }
+
+  .badge {
+    display: inline-block;
+    padding: .2rem .65rem;
+    border-radius: 20px;
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .5px;
+    vertical-align: middle;
+  }
+  .badge-ok  { background: rgba(0,255,157,.15); color: var(--accent2); }
+  .badge-err { background: rgba(255,77,109,.15); color: var(--warn); }
+  .badge-info { background: rgba(0,200,255,.15); color: var(--accent); }
+
+  .token-table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: .8rem;
+  }
+  th {
+    background: #1a1e2a;
+    color: var(--accent);
+    text-align: left;
+    padding: .5rem .75rem;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--sans);
+    font-size: .78rem;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    position: sticky;
+    top: 0;
+  }
+  td {
+    padding: .4rem .75rem;
+    border-bottom: 1px solid rgba(42,47,64,.5);
+    color: var(--text);
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(0,200,255,.03); }
+  .tt-type { color: var(--accent); }
+  .tt-err  { color: var(--warn); }
+
+  .sec-label {
+    font-size: .72rem;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--muted);
+    margin-bottom: .25rem;
+  }
+
+  /* ── DB Panel específico ── */
+  .db-layout {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 1.5rem;
+  }
+  @media (max-width: 900px) { .db-layout { grid-template-columns: 1fr; } }
+
+  .db-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .db-main {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  .schema-list {
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    max-height: 320px;
+    overflow-y: auto;
+  }
+  .schema-list::-webkit-scrollbar { width: 4px; }
+  .schema-list::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .table-item {
+    background: #0d0f14;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: .6rem .75rem;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+  }
+  .table-item:hover { border-color: var(--accent); background: rgba(0,200,255,.04); }
+  .table-item.selected { border-color: var(--accent); background: rgba(0,200,255,.07); }
+  .table-item-name {
+    font-family: var(--mono);
+    font-size: .85rem;
+    color: var(--accent2);
+  }
+  .table-item-cols {
+    font-size: .72rem;
+    color: var(--muted);
+    margin-top: .2rem;
+  }
+
+  .result-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    max-height: 400px;
+    overflow-y: auto;
+  }
+  .result-wrap::-webkit-scrollbar { width: 6px; height: 6px; }
+  .result-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .result-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: .8rem;
+  }
+  .result-table th {
+    background: rgba(0,200,255,.1);
+    color: var(--accent);
+    padding: .5rem .75rem;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: .78rem;
+    text-transform: none;
+    letter-spacing: 0;
+    position: sticky;
+    top: 0;
+  }
+  .result-table td {
+    padding: .4rem .75rem;
+    border-bottom: 1px solid rgba(42,47,64,.4);
+    color: var(--text);
+  }
+  .result-table tr:hover td { background: rgba(0,200,255,.04); }
+  .null-val { color: var(--muted); font-style: italic; }
+
+  .db-status {
+    background: #0a0c10;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: .75rem 1rem;
+    font-family: var(--mono);
+    font-size: .8rem;
+    min-height: 60px;
+    max-height: 160px;
+    overflow-y: auto;
+    line-height: 1.8;
+  }
+
+  .db-query-area {
+    width: 100%;
+    background: #0d0f14;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: .9rem;
+    line-height: 1.7;
+    padding: 1rem;
+    resize: vertical;
+    outline: none;
+    transition: border-color .2s;
+    min-height: 120px;
+  }
+  .db-query-area:focus { border-color: var(--accent2); }
+
+  .stats-bar {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  .stat-chip {
+    background: rgba(0,200,255,.08);
+    border: 1px solid rgba(0,200,255,.2);
+    border-radius: 20px;
+    padding: .25rem .8rem;
+    font-size: .75rem;
+    font-family: var(--mono);
+    color: var(--accent);
+  }
+  .stat-chip.green {
+    background: rgba(0,255,157,.08);
+    border-color: rgba(0,255,157,.2);
+    color: var(--accent2);
+  }
+  .stat-chip.red {
+    background: rgba(255,77,109,.08);
+    border-color: rgba(255,77,109,.2);
+    color: var(--warn);
+  }
+
+  .db-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .75rem;
+    padding: 2rem;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: .85rem;
+  }
+  .spinner {
+    width: 20px; height: 20px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .6s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @keyframes glow-ok {
+    0%, 100% { box-shadow: 0 0 0 rgba(0,255,157,0); }
+    50%       { box-shadow: 0 0 18px rgba(0,255,157,.35); }
+  }
+  .output-box.ok { animation: glow-ok 2s ease infinite; }
+
+  /* Snippet buttons for DB */
+  .snippet-btn {
+    background: transparent;
+    border: 1px solid rgba(0,200,255,.2);
+    border-radius: 4px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: .72rem;
+    padding: .25rem .6rem;
+    cursor: pointer;
+    transition: all .2s;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .snippet-btn:hover { color: var(--accent); border-color: var(--accent); background: rgba(0,200,255,.06); }
+
+  .empty-state {
+    text-align: center;
+    padding: 3rem;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: .85rem;
+  }
+  .empty-state .empty-icon { font-size: 2.5rem; margin-bottom: .75rem; display: block; }
+
+  .db-empty-sidebar {
+    text-align: center;
+    padding: 1.5rem 1rem;
+    color: var(--muted);
+    font-size: .78rem;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-box">UDV</div>
+  <div class="uni-name">
+    <strong>Universidad Da Vinci</strong><br>
+    <span>de Guatemala</span>
+  </div>
+  <div class="header-title">Analizador SQL — JFlex &amp; CUP</div>
+</header>
+
+<!-- ── Tab Navigation ── -->
+<nav class="tab-nav">
+  <button class="tab-btn active" onclick="switchTab('analyzer')" id="tab-analyzer">
+    <span class="tab-icon">🔍</span> Analizador Léxico/Sintáctico
+  </button>
+  <button class="tab-btn" onclick="switchTab('database')" id="tab-database">
+    <span class="tab-icon">🗄️</span> Base de Datos
+  </button>
+</nav>
+
+<main>
+
+  <!-- ══════════════════════════════════════════
+       PESTAÑA 1 — ANALIZADOR
+  ══════════════════════════════════════════ -->
+  <div class="tab-panel active" id="panel-analyzer">
+
+    <h1 class="page-title"> Analizador <span>SQL</span></h1>
+
+    <div class="grid">
+
+      <!-- ══ COLUMNA IZQUIERDA ══ -->
+      <div style="display:flex;flex-direction:column;gap:1.5rem;">
+
+        <!-- Input card -->
+        <div class="card">
+          <div class="card-title">Ingrese su consulta SQL</div>
+          <textarea id="sqlInput" rows="10"
+            placeholder="create table estudiante (
+    edad int,
+    nombre varchar(50),
+    score decimal(18,2)
+);
+
+select * from tabla1 a join tabla2 b on (b.id = a.id);"></textarea>
+
+          <div class="btn-row">
+            <button class="btn-primary" onclick="analizar()">▶ Analizar</button>
+            <button class="btn-secondary" onclick="resetear()">↺ Reset</button>
+            <label for="fileInput" class="btn-secondary" style="cursor:pointer;display:flex;align-items:center;gap:.4rem;padding:.6rem 1.2rem;border-radius:6px;font-size:.95rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);border:1px solid var(--border);">
+              📂 Subir archivo
+            </label>
+            <input id="fileInput" type="file" accept=".sql,.txt" style="display:none" />
+          </div>
+
+          <div id="fileInfo" class="sec-label"></div>
+
+          <div class="sec-label">Ejemplos rápidos</div>
+          <div class="btn-row" style="flex-wrap:wrap;">
+            <button class="btn-example" onclick="cargarEjemplo(0)">CREATE TABLE</button>
+            <button class="btn-example" onclick="cargarEjemplo(1)">SELECT + JOIN</button>
+            <button class="btn-example" onclick="cargarEjemplo(2)">UPDATE</button>
+            <button class="btn-example" onclick="cargarEjemplo(3)">INSERT VALUES</button>
+            <button class="btn-example" onclick="cargarEjemplo(4)">INSERT SELECT</button>
+            <button class="btn-example" onclick="cargarEjemplo(5)">DELETE</button>
+            <button class="btn-example" onclick="cargarEjemplo(6)">❌ Inválido</button>
+          </div>
+        </div>
+
+        <!-- Output card -->
+        <div class="card">
+          <div class="card-title">Salida</div>
+          <div class="output-box" id="outputBox">Esperando análisis...</div>
+        </div>
+
+        <!-- Token table -->
+        <div class="card" id="tokenCard" style="display:none;">
+          <div class="card-title">Tokens reconocidos</div>
+          <div class="token-table-wrap">
+            <table>
+              <thead><tr><th>#</th><th>Tipo</th><th>Lexema</th><th>Línea</th></tr></thead>
+              <tbody id="tokenBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ══ COLUMNA DERECHA ══ -->
+      <div class="card" style="height:fit-content; position:sticky; top:1rem;">
+        <div class="card-title">Mensajes del Sistema</div>
+        <div class="log-box" id="logBox">Listo. Ingrese una consulta SQL y presione Analizar.<br></div>
+      </div>
+
+    </div>
+  </div><!-- /panel-analyzer -->
+
+
+  <!-- ══════════════════════════════════════════
+       PESTAÑA 2 — BASE DE DATOS
+  ══════════════════════════════════════════ -->
+  <div class="tab-panel" id="panel-database">
+
+    <h1 class="page-title">Base de <span>Datos</span></h1>
+
+    <!-- Loading state -->
+    <div id="db-loading-state" class="db-loading">
+      <div class="spinner"></div>
+      Cargando motor SQLite (WebAssembly)...
+    </div>
+
+    <!-- Main DB UI (hidden until ready) -->
+    <div id="db-ui" style="display:none;">
+
+      <!-- Stats bar -->
+      <div class="stats-bar" style="margin-bottom:1.5rem;" id="db-stats">
+        <div class="stat-chip" id="stat-tables">0 tablas</div>
+        <div class="stat-chip green" id="stat-rows">0 filas totales</div>
+        <div class="stat-chip" id="stat-queries">0 consultas ejecutadas</div>
+      </div>
+
+      <div class="db-layout">
+
+        <!-- ── Sidebar: Schema Browser ── -->
+        <div class="db-sidebar">
+          <div class="card">
+            <div class="card-title" style="font-size:.95rem;">Esquema</div>
+            <div class="schema-list" id="schema-list">
+              <div class="db-empty-sidebar">Sin tablas aún.<br>Ejecuta un CREATE TABLE.</div>
+            </div>
+            <div class="btn-row">
+              <button class="btn-danger btn-sm" onclick="resetDB()">↺ Restaurar BD</button>
+            </div>
+          </div>
+
+          <!-- Quick snippets -->
+          <div class="card">
+            <div class="card-title" style="font-size:.95rem;">Snippets</div>
+            <div style="display:flex;flex-direction:column;gap:.4rem;">
+              <button class="snippet-btn" onclick="loadSnippet('create')">Ver todos los usuarios</button>
+              <button class="snippet-btn" onclick="loadSnippet('insert_bulk')">INSERT nuevo usuario</button>
+              <button class="snippet-btn" onclick="loadSnippet('select_all')">Libros con categoría</button>
+              <button class="snippet-btn" onclick="loadSnippet('select_where')">Préstamos activos</button>
+              <button class="snippet-btn" onclick="loadSnippet('update')">Marcar préstamo devuelto</button>
+              <button class="snippet-btn" onclick="loadSnippet('delete')">DELETE usuario</button>
+              <button class="snippet-btn" onclick="loadSnippet('join')">Historial completo JOINs</button>
+              <button class="snippet-btn" onclick="loadSnippet('demo_full')">📚 Consultas útiles</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Main area ── -->
+        <div class="db-main">
+
+          <!-- Query editor -->
+          <div class="card">
+            <div class="card-title">Editor de Consultas SQL</div>
+            <textarea class="db-query-area" id="db-query"
+              placeholder="-- Base de datos: biblioteca
+-- Tablas: tbUsuario, tbLibro, tbPrestamo, tbCategoriaLibro,
+--         tbEstado, tbSucursal, tbDireccion, tbBitacora,
+--         tbUbicacionGeografica1, tbUbicacionGeografica2, tb_analisis
+
+SELECT * FROM tbLibro;"></textarea>
+            <div class="btn-row">
+              <button class="btn-success" onclick="executeSQL()">▶ Ejecutar</button>
+              <button class="btn-secondary" onclick="document.getElementById('db-query').value=''">↺ Limpiar</button>
+              <button class="btn-secondary btn-sm" onclick="formatSQL()">⚡ Formatear</button>
+            </div>
+            <div class="sec-label" style="font-size:.68rem;">
+              💡 Ctrl+Enter para ejecutar · Los cambios se guardan automáticamente en los archivos .txt
+            </div>
+          </div>
+
+          <!-- Status / errors -->
+          <div id="db-status-wrap" class="card" style="display:none;">
+            <div class="card-title" id="db-status-title" style="font-size:.95rem;">Estado</div>
+            <div class="db-status" id="db-status"></div>
+          </div>
+
+          <!-- Results -->
+          <div id="db-result-wrap" style="display:none;">
+            <div class="card">
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;">
+                <div class="card-title" style="font-size:.95rem;" id="result-title">Resultados</div>
+                <div id="result-meta" style="font-size:.75rem;color:var(--muted);font-family:var(--mono);"></div>
+              </div>
+              <div class="result-wrap" id="result-wrap"></div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div><!-- /db-ui -->
+
+  </div><!-- /panel-database -->
+
+</main>
+
+<!-- Backend local: servidor.js reemplaza sql.js -->
+
+<script>
+/* ══════════════════════════════════════════════════
+   TAB SWITCHING
+   ══════════════════════════════════════════════════ */
+function switchTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+}
+
+/* ══════════════════════════════════════════════════
+   DATABASE — sql.js initialization
+   ══════════════════════════════════════════════════ */
+const SERVER = 'http://localhost:3000';
+let queryCount = 0;
+let serverOnline = false;
+
+/* ── Conectar al servidor local ── */
+async function initDB() {
+  try {
+    const r = await fetch(SERVER + '/tables');
+    if (!r.ok) throw new Error('No responde');
+    const tablesInfo = await r.json();
+    serverOnline = true;
+
+    document.getElementById('db-loading-state').style.display = 'none';
+    document.getElementById('db-ui').style.display = 'block';
+    await updateSchema();
+    await updateStats();
+
+    const n = Object.keys(tablesInfo).length;
+    const rows = Object.values(tablesInfo).reduce((a, t) => a + t.rowCount, 0);
+    showDBStatus(`✔ Conectado al servidor local.\n${n} tablas cargadas desde archivos .txt · ${rows} filas totales.`, 'ok');
+  } catch (err) {
+    document.getElementById('db-loading-state').innerHTML = `
+      <div style="color:var(--warn);text-align:center;padding:1rem;">
+        <div style="font-size:1.2rem;margin-bottom:.5rem;">⚠ Servidor no encontrado</div>
+        <div style="font-size:.85rem;color:#8b949e;margin-bottom:.75rem;">
+          Para que los cambios se guarden en los archivos .txt,<br>
+          debes iniciar el servidor local primero:
+        </div>
+        <code style="background:#0d1117;padding:.5rem 1rem;border-radius:6px;display:inline-block;font-size:.9rem;color:#79c0ff;">
+          node servidor.js
+        </code>
+        <div style="font-size:.75rem;color:#8b949e;margin-top:.75rem;">
+          Luego recarga esta página
+        </div>
+      </div>`;
+  }
+}
+
+initDB();
+
+/* ── Ejecutar SQL enviándolo al servidor ── */
+async function executeSQL() {
+  if (!serverOnline) return;
+  const sql = document.getElementById('db-query').value.trim();
+  if (!sql) return;
+
+  const t0 = performance.now();
+  queryCount++;
+
+  try {
+    const r = await fetch(SERVER + '/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sql })
+    });
+    const data = await r.json();
+    const elapsed = (performance.now() - t0).toFixed(1);
+
+    await updateSchema();
+    await updateStats();
+
+    if (data.hasError) {
+      hideResults();
+      const errMsg = data.results.map(x => x.message).filter(Boolean).join('\n');
+      showDBStatus('✗ ' + errMsg, 'err');
+      return;
+    }
+
+    // Check if any result has rows (SELECT)
+    const selectResult = data.results.find(x => x.rows);
+    if (selectResult) {
+      renderResultsFromServer(selectResult, elapsed);
+      showDBStatus(`✔ SELECT ejecutado en ${elapsed}ms · ${selectResult.rows.length} fila(s) retornadas`, 'ok');
+    } else {
+      hideResults();
+      const msgs = data.results.map(x => x.message).filter(Boolean).join('\n');
+      showDBStatus(msgs + `\n⏱ Tiempo: ${elapsed}ms`, 'ok');
+    }
+
+  } catch (err) {
+    hideResults();
+    showDBStatus('✗ Error de conexión con el servidor: ' + err.message, 'err');
+  }
+}
+
+function buildDMLMessage(stmts, affected, elapsed) {
+  const lines = [];
+  stmts.forEach(s => {
+    if (s.startsWith('CREATE TABLE')) lines.push('✔ Tabla creada');
+    else if (s.startsWith('DROP TABLE'))  lines.push('✔ Tabla eliminada');
+    else if (s.startsWith('INSERT'))      lines.push('✔ Fila(s) insertadas');
+    else if (s.startsWith('UPDATE'))      lines.push(`✔ ${affected} fila(s) actualizadas`);
+    else if (s.startsWith('DELETE'))      lines.push(`✔ ${affected} fila(s) eliminadas`);
+    else if (s.startsWith('ALTER'))       lines.push('✔ Tabla modificada');
+    else if (s)                           lines.push('✔ Sentencia ejecutada');
+  });
+  lines.push(`⏱ Tiempo: ${elapsed}ms`);
+  return lines.join('\n');
+}
+
+/* ── Render result table (desde datos del servidor) ── */
+function renderResultsFromServer(result, elapsed) {
+  const wrap  = document.getElementById('db-result-wrap');
+  const inner = document.getElementById('result-wrap');
+  const meta  = document.getElementById('result-meta');
+  const title = document.getElementById('result-title');
+
+  wrap.style.display = 'block';
+  inner.innerHTML = '';
+
+  const table = document.createElement('table');
+  table.className = 'result-table';
+
+  const thead = table.createTHead();
+  const hr = thead.insertRow();
+  result.columns.forEach(col => {
+    const th = document.createElement('th');
+    th.textContent = col;
+    hr.appendChild(th);
+  });
+
+  const tbody = table.createTBody();
+  result.rows.forEach(row => {
+    const tr = tbody.insertRow();
+    row.forEach(val => {
+      const td = tr.insertCell();
+      if (val === null || val === undefined || val === 'NULL') {
+        td.innerHTML = '<span class="null-val">NULL</span>';
+      } else {
+        td.textContent = val;
+      }
+    });
+  });
+
+  inner.appendChild(table);
+  meta.textContent = `${result.rows.length} fila(s) · ${result.columns.length} columna(s) · ${elapsed}ms`;
+  title.textContent = 'Resultados';
+}
+
+function hideResults() {
+  document.getElementById('db-result-wrap').style.display = 'none';
+}
+
+/* ── Show status ── */
+function showDBStatus(msg, type) {
+  const wrap  = document.getElementById('db-status-wrap');
+  const el    = document.getElementById('db-status');
+  const title = document.getElementById('db-status-title');
+  wrap.style.display = 'flex';
+  el.textContent = msg;
+  el.style.color = type === 'err' ? 'var(--warn)' : type === 'ok' ? 'var(--accent2)' : 'var(--text)';
+  title.textContent = type === 'err' ? '⚠ Error' : '✔ Estado';
+}
+
+/* ── Schema browser ── */
+async function updateSchema() {
+  if (!serverOnline) return;
+  const list = document.getElementById('schema-list');
+
+  try {
+    const r = await fetch(SERVER + '/tables');
+    const tablesInfo = await r.json();
+    const names = Object.keys(tablesInfo).sort();
+
+    if (!names.length) {
+      list.innerHTML = '<div class="db-empty-sidebar">Sin tablas aún.<br>Ejecuta un CREATE TABLE.</div>';
+      return;
+    }
+
+    list.innerHTML = '';
+    names.forEach(tname => {
+      const info = tablesInfo[tname];
+      const cols = info.columns.join(', ');
+      const rowCount = info.rowCount;
+
+      const item = document.createElement('div');
+      item.className = 'table-item';
+      item.innerHTML = `
+        <div class="table-item-name">📋 ${tname} <span style="color:var(--muted);font-size:.72rem;">(${rowCount} filas)</span></div>
+        <div class="table-item-cols">${cols || 'sin columnas'}</div>
+      `;
+      item.onclick = () => {
+        document.querySelectorAll('.table-item').forEach(i => i.classList.remove('selected'));
+        item.classList.add('selected');
+        document.getElementById('db-query').value = `SELECT * FROM "${tname}";`;
+        executeSQL();
+      };
+      list.appendChild(item);
+    });
+  } catch(e) {
+    list.innerHTML = `<div class="db-empty-sidebar" style="color:var(--warn)">Sin conexión al servidor</div>`;
+  }
+}
+
+/* ── Stats ── */
+async function updateStats() {
+  if (!serverOnline) return;
+  try {
+    const r = await fetch(SERVER + '/tables');
+    const tablesInfo = await r.json();
+    const names = Object.keys(tablesInfo);
+    const totalRows = Object.values(tablesInfo).reduce((a, t) => a + t.rowCount, 0);
+    document.getElementById('stat-tables').textContent = `${names.length} tabla(s)`;
+    document.getElementById('stat-rows').textContent = `${totalRows} fila(s) totales`;
+    document.getElementById('stat-queries').textContent = `${queryCount} consulta(s)`;
+  } catch(_) {}
+}
+
+/* ── Reset DB ── */
+function resetDB() {
+  alert('Para restaurar la BD, recarga los archivos .txt originales y reinicia el servidor.\n\n> node servidor.js');
+}
+
+// Ctrl+Enter in DB query
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.key === 'Enter') {
+    const active = document.querySelector('.tab-panel.active');
+    if (active && active.id === 'panel-database') executeSQL();
+    else if (active && active.id === 'panel-analyzer') analizar();
+  }
+});
+
+/* ── Snippets — Biblioteca ── */
+const snippets = {
+  create: `-- Ver todos los usuarios registrados
+SELECT * FROM tbUsuario;`,
+
+  insert_bulk: `-- Insertar un nuevo usuario
+INSERT INTO tbUsuario (idUsuario, PrimerNombre, SegundoNombre, PrimerApellido, SegundoApellido,
+  FechaNacimiento, Genero, Correo, Telefono, FechaRegistro, idSucursal)
+VALUES (4, 'Pedro', 'Antonio', 'Castillo', 'Mendez', '2000/03/10', 'M', 'pedro@mail.com', '55554444', '2024/05/01', 1);`,
+
+  select_all: `-- Ver todos los libros con su categoría
+SELECT l.idLibro, l.Titulo, l.Autor, l.AnioPublicacion,
+       c.NombreCategoria, e.Estado
+FROM tbLibro l
+JOIN tbCategoriaLibro c ON c.idCategoria = l.idCategoria
+JOIN tbEstado e ON e.idEstado = l.idEstado
+ORDER BY l.Titulo;`,
+
+  select_where: `-- Ver préstamos activos (estado = Prestado)
+SELECT p.idPrestamo,
+       u.PrimerNombre || ' ' || u.PrimerApellido AS Usuario,
+       l.Titulo AS Libro,
+       p.FechaPrestamo,
+       e.Estado
+FROM tbPrestamo p
+JOIN tbUsuario u ON u.idUsuario = p.idUsuario
+JOIN tbLibro l   ON l.idLibro   = p.idLibro
+JOIN tbEstado e  ON e.idEstado  = p.idEstado
+WHERE p.idEstado = 3;`,
+
+  update: `-- Marcar un préstamo como devuelto
+UPDATE tbPrestamo
+SET idEstado = 4, FechaDevolucion = '2024/05/10'
+WHERE idPrestamo = 2;`,
+
+  delete: `-- Eliminar un usuario por ID
+DELETE FROM tbUsuario
+WHERE idUsuario = 3;`,
+
+  join: `-- Historial completo de préstamos con usuario y libro
+SELECT p.idPrestamo,
+       u.PrimerNombre || ' ' || u.PrimerApellido AS Usuario,
+       l.Titulo,
+       l.Autor,
+       c.NombreCategoria AS Categoria,
+       p.FechaPrestamo,
+       p.FechaDevolucion,
+       e.Estado
+FROM tbPrestamo p
+JOIN tbUsuario        u ON u.idUsuario  = p.idUsuario
+JOIN tbLibro          l ON l.idLibro    = p.idLibro
+JOIN tbCategoriaLibro c ON c.idCategoria = l.idCategoria
+JOIN tbEstado         e ON e.idEstado   = p.idEstado
+ORDER BY p.FechaPrestamo DESC;`,
+
+  demo_full: `-- ══════════════════════════════════════
+--  CONSULTAS ÚTILES — Base Biblioteca
+-- ══════════════════════════════════════
+
+-- 1. Libros disponibles (estado Activo)
+SELECT l.Titulo, l.Autor, c.NombreCategoria
+FROM tbLibro l
+JOIN tbCategoriaLibro c ON c.idCategoria = l.idCategoria
+WHERE l.idEstado = 1;
+
+-- 2. Usuarios con préstamos activos
+SELECT DISTINCT u.PrimerNombre || ' ' || u.PrimerApellido AS Usuario,
+       u.Correo, u.Telefono
+FROM tbUsuario u
+JOIN tbPrestamo p ON p.idUsuario = u.idUsuario
+WHERE p.idEstado = 3;
+
+-- 3. Libros por categoría (conteo)
+SELECT c.NombreCategoria, COUNT(l.idLibro) AS TotalLibros
+FROM tbCategoriaLibro c
+LEFT JOIN tbLibro l ON l.idCategoria = c.idCategoria
+GROUP BY c.NombreCategoria
+ORDER BY TotalLibros DESC;`
+};
+
+function loadSnippet(key) {
+  const q = document.getElementById('db-query');
+  q.value = snippets[key] || '';
+  q.focus();
+}
+
+function formatSQL() {
+  const el = document.getElementById('db-query');
+  let sql = el.value;
+  // Basic uppercase for keywords
+  const kws = ['SELECT','FROM','WHERE','JOIN','LEFT','INNER','ON','INSERT','INTO','VALUES',
+                'UPDATE','SET','DELETE','CREATE','TABLE','DROP','ALTER','ORDER BY','GROUP BY',
+                'HAVING','LIMIT','OFFSET','AND','OR','NOT','AS','DISTINCT','COUNT','SUM','AVG','MAX','MIN'];
+  kws.forEach(kw => {
+    const re = new RegExp(`\\b${kw}\\b`, 'gi');
+    sql = sql.replace(re, kw);
+  });
+  el.value = sql;
+}
+
+/* ══════════════════════════════════════════════════
+   ANALYZER — original code below
+   ══════════════════════════════════════════════════ */
+const ejemplos = [
+`create table estudiante (
+    edad int,
+    nombre varchar(50),
+    fecha_nacimiento datetime,
+    score decimal(18,2)
+);`,
+
+`select * from tabla1 a join tabla2 b on (b.id = a.id);
+select conteo(*) from tb_estudiante;`,
+
+`update tabla1 set campo = '123' where condicion = 123;`,
+
+`insert into tabla1(campo1, campo2) values (123, 'Juan');`,
+
+`insert into tabla1(campo1, campo2)
+select a.campo1, a.campo2
+from tabla2 a join tabla3 b on (b.id = a.id);`,
+
+`delete from tabla1 where id = 1;`,
+
+`select nombre from where;
+update set campo = 1;`
+];
+
+function cargarEjemplo(i) {
+  document.getElementById('sqlInput').value = ejemplos[i];
+  resetOutput();
+}
+
+const KEYWORDS = new Set([
+  'create','table','select','from','where','update','set',
+  'insert','into','values','join','on','as','inner','left',
+  'and','or','delete','conteo'
+]);
+const TYPES = new Set(['int','varchar','datetime','decimal']);
+
+function tokenize(input) {
+  const tokens = [];
+  const errors = [];
+  let i = 0, line = 1;
+  const len = input.length;
+
+  while (i < len) {
+    if (/\s/.test(input[i])) {
+      if (input[i] === '\n') line++;
+      i++; continue;
+    }
+    if (input[i] === '-' && input[i+1] === '-') {
+      while (i < len && input[i] !== '\n') i++;
+      continue;
+    }
+    if (input[i] === '/' && input[i+1] === '*') {
+      i += 2;
+      while (i < len && !(input[i] === '*' && input[i+1] === '/')) {
+        if (input[i] === '\n') line++;
+        i++;
+      }
+      i += 2; continue;
+    }
+    if (input[i] === "'") {
+      let j = i+1;
+      while (j < len && input[j] !== "'") {
+        if (input[j] === '\n') line++;
+        j++;
+      }
+      const val = input.slice(i, j+1);
+      tokens.push({ type:'CADENA', value: val, line });
+      i = j+1; continue;
+    }
+    if (/[0-9]/.test(input[i])) {
+      let j = i;
+      while (j < len && /[0-9.]/.test(input[j])) j++;
+      tokens.push({ type:'NUMERO', value: input.slice(i,j), line });
+      i = j; continue;
+    }
+    if (/[a-zA-Z_]/.test(input[i])) {
+      let j = i;
+      while (j < len && /[a-zA-Z0-9_]/.test(input[j])) j++;
+      const word = input.slice(i, j);
+      const wl   = word.toLowerCase();
+      let type;
+      if (TYPES.has(wl))       type = wl.toUpperCase();
+      else if (KEYWORDS.has(wl)) type = wl.toUpperCase();
+      else                      type = 'IDENTIFICADOR';
+      tokens.push({ type, value: word, line });
+      i = j; continue;
+    }
+    const symMap = { '(':'LPAREN',')':'RPAREN',',':'COMMA',';':'SEMICOLON',
+                     '.':'DOT','*':'ASTERISK','=':'EQUALS' };
+    if (symMap[input[i]]) {
+      tokens.push({ type: symMap[input[i]], value: input[i], line });
+      i++; continue;
+    }
+    errors.push({ char: input[i], line });
+    i++;
+  }
+  return { tokens, lexErrors: errors };
+}
+
+class Parser {
+  constructor(tokens) {
+    this.tokens  = tokens;
+    this.pos     = 0;
+    this.errors  = [];
+    this.log     = [];
+    this.valid   = [];
+  }
+  peek()    { return this.tokens[this.pos]; }
+  advance() { return this.tokens[this.pos++]; }
+  eof()     { return this.pos >= this.tokens.length; }
+  is(...types) { const t = this.peek(); return t && types.includes(t.type); }
+  expect(type) {
+    if (this.is(type)) return this.advance();
+    const t = this.peek();
+    const msg = t ? `Línea ${t.line}: se esperaba '${type}' pero se encontró '${t.type}' ("${t.value}")`
+                  : `Fin de entrada: se esperaba '${type}'`;
+    this.errors.push(msg);
+    return null;
+  }
+  addLog(msg, cls='tok-info') { this.log.push({ msg, cls }); }
+  parsePrograma() {
+    this.addLog('Iniciando análisis...', 'tok-muted');
+    this.addLog('Parser: SQL Simplificado v1.0', 'tok-muted');
+    this.addLog('─'.repeat(45), 'tok-muted');
+    while (!this.eof()) { this.parseSentencia(); }
+    this.addLog('─'.repeat(45), 'tok-muted');
+    if (this.errors.length === 0) this.addLog('✔ Análisis completado. Sintaxis válida.', 'tok-ok');
+    else this.addLog(`✗ Se encontraron ${this.errors.length} error(es).`, 'tok-err');
+  }
+  parseSentencia() {
+    const t = this.peek();
+    if (!t) return;
+    if      (t.type === 'CREATE') this.parseCreate();
+    else if (t.type === 'SELECT') this.parseSelect();
+    else if (t.type === 'UPDATE') this.parseUpdate();
+    else if (t.type === 'INSERT') this.parseInsert();
+    else if (t.type === 'DELETE') this.parseDelete();
+    else {
+      this.errors.push(`Línea ${t.line}: token inesperado '${t.value}'`);
+      this.advance();
+      while (!this.eof() && !this.is('SEMICOLON')) this.advance();
+      if (this.is('SEMICOLON')) this.advance();
+      return;
+    }
+    if (this.is('SEMICOLON')) this.advance();
+    else {
+      const cur = this.peek();
+      const msg = cur ? `Línea ${cur.line}: se esperaba ';' pero se encontró '${cur.value}'`
+                      : `Fin de entrada: falta ';'`;
+      this.errors.push(msg);
+    }
+  }
+  parseCreate() {
+    this.advance();
+    this.expect('TABLE');
+    const id = this.expect('IDENTIFICADOR');
+    this.expect('LPAREN');
+    this.parseListaColumnas();
+    this.expect('RPAREN');
+    if (id) { this.addLog(`  ✔ CREATE TABLE '${id.value}'`, 'tok-ok'); this.valid.push(`CREATE TABLE ${id.value}`); }
+  }
+  parseListaColumnas() {
+    this.parseColumna();
+    while (this.is('COMMA')) { this.advance(); if (this.is('RPAREN')) break; this.parseColumna(); }
+  }
+  parseColumna() { this.expect('IDENTIFICADOR'); this.parseTipoDato(); }
+  parseTipoDato() {
+    if (this.is('INT','DATETIME')) { this.advance(); return; }
+    if (this.is('VARCHAR')) { this.advance(); this.expect('LPAREN'); this.expect('NUMERO'); this.expect('RPAREN'); return; }
+    if (this.is('DECIMAL')) { this.advance(); this.expect('LPAREN'); this.expect('NUMERO'); this.expect('COMMA'); this.expect('NUMERO'); this.expect('RPAREN'); return; }
+    const t = this.peek();
+    this.errors.push(t ? `Línea ${t.line}: tipo de dato no reconocido '${t.value}'` : 'Se esperaba un tipo de dato');
+  }
+  parseSelect() {
+    this.advance();
+    this.parseListaCampos();
+    this.expect('FROM');
+    this.parseListaTablas();
+    while (this.is('JOIN','INNER','LEFT')) { this.parseTipoJoin(); }
+    if (this.is('WHERE')) { this.advance(); this.parseCondicion(); }
+    this.addLog('  ✔ SELECT válido', 'tok-ok');
+    this.valid.push('SELECT');
+  }
+  parseListaCampos() {
+    if (this.is('ASTERISK')) { this.advance(); return; }
+    if (this.is('CONTEO')) { this.advance(); this.expect('LPAREN'); this.expect('ASTERISK'); this.expect('RPAREN'); return; }
+    this.parseCampo();
+    while (this.is('COMMA')) { this.advance(); this.parseCampo(); }
+  }
+  parseCampo() { this.expect('IDENTIFICADOR'); if (this.is('DOT')) { this.advance(); this.expect('IDENTIFICADOR'); } }
+  parseListaTablas() { this.parseReferenciaTabla(); while (this.is('COMMA')) { this.advance(); this.parseReferenciaTabla(); } }
+  parseReferenciaTabla() { this.expect('IDENTIFICADOR'); if (this.is('IDENTIFICADOR')) this.advance(); else if (this.is('AS')) { this.advance(); this.expect('IDENTIFICADOR'); } }
+  parseTipoJoin() {
+    if (this.is('INNER','LEFT')) this.advance();
+    this.expect('JOIN'); this.expect('IDENTIFICADOR');
+    if (this.is('IDENTIFICADOR')) this.advance();
+    else if (this.is('AS')) { this.advance(); this.expect('IDENTIFICADOR'); }
+    this.expect('ON'); this.expect('LPAREN'); this.parseCondicion(); this.expect('RPAREN');
+  }
+  parseUpdate() {
+    this.advance();
+    const id = this.expect('IDENTIFICADOR');
+    this.expect('SET');
+    this.parseListaAsignaciones();
+    if (this.is('WHERE')) { this.advance(); this.parseCondicion(); }
+    if (id) { this.addLog(`  ✔ UPDATE '${id.value}'`, 'tok-ok'); this.valid.push(`UPDATE ${id.value}`); }
+  }
+  parseListaAsignaciones() { this.parseAsignacion(); while (this.is('COMMA')) { this.advance(); this.parseAsignacion(); } }
+  parseAsignacion() { this.expect('IDENTIFICADOR'); this.expect('EQUALS'); this.parseValor(); }
+  parseInsert() {
+    this.advance(); this.expect('INTO');
+    const id = this.expect('IDENTIFICADOR');
+    if (this.is('LPAREN')) { this.advance(); this.parseListaIds(); this.expect('RPAREN'); }
+    if (this.is('VALUES')) { this.advance(); this.expect('LPAREN'); this.parseListaValores(); this.expect('RPAREN'); }
+    else if (this.is('SELECT')) { this.parseSelect(); return; }
+    else { const t = this.peek(); this.errors.push(t ? `Línea ${t.line}: se esperaba VALUES o SELECT` : 'Se esperaba VALUES o SELECT'); }
+    if (id) { this.addLog(`  ✔ INSERT INTO '${id.value}'`, 'tok-ok'); this.valid.push(`INSERT INTO ${id.value}`); }
+  }
+  parseListaIds() { this.expect('IDENTIFICADOR'); while (this.is('COMMA')) { this.advance(); this.expect('IDENTIFICADOR'); } }
+  parseListaValores() { this.parseValor(); while (this.is('COMMA')) { this.advance(); this.parseValor(); } }
+  parseValor() {
+    if (this.is('NUMERO','CADENA')) { this.advance(); return; }
+    if (this.is('IDENTIFICADOR')) { this.advance(); if (this.is('DOT')) { this.advance(); this.expect('IDENTIFICADOR'); } return; }
+    const t = this.peek();
+    this.errors.push(t ? `Línea ${t.line}: se esperaba un valor pero se encontró '${t.value}'` : 'Se esperaba un valor');
+  }
+  parseDelete() {
+    this.advance(); this.expect('FROM');
+    const id = this.expect('IDENTIFICADOR');
+    if (this.is('WHERE')) { this.advance(); this.parseCondicion(); }
+    if (id) { this.addLog(`  ✔ DELETE FROM '${id.value}'`, 'tok-ok'); this.valid.push(`DELETE FROM ${id.value}`); }
+  }
+  parseCondicion() { this.parseCondicionSimple(); while (this.is('AND','OR')) { this.advance(); this.parseCondicionSimple(); } }
+  parseCondicionSimple() { this.parseValorOCampo(); this.expect('EQUALS'); this.parseValorOCampo(); }
+  parseValorOCampo() {
+    if (this.is('NUMERO','CADENA')) { this.advance(); return; }
+    if (this.is('IDENTIFICADOR')) { this.advance(); if (this.is('DOT')) { this.advance(); this.expect('IDENTIFICADOR'); } return; }
+    const t = this.peek();
+    this.errors.push(t ? `Línea ${t.line}: valor o campo esperado, se encontró '${t.value}'` : 'Se esperaba valor o campo');
+  }
+}
+
+function analizar() {
+  const sql    = document.getElementById('sqlInput').value.trim();
+  const outBox = document.getElementById('outputBox');
+  const logBox = document.getElementById('logBox');
+  const tokCard = document.getElementById('tokenCard');
+  const tokBody = document.getElementById('tokenBody');
+
+  logBox.innerHTML = '';
+  outBox.className = 'output-box';
+  tokCard.style.display = 'none';
+  tokBody.innerHTML = '';
+
+  if (!sql) { outBox.textContent = 'Por favor ingrese una consulta SQL.'; return; }
+
+  appendLog(logBox, '[ ANALIZADOR LÉXICO ]', 'tok-info');
+  appendLog(logBox, `Entrada: ${sql.length} caracteres`, 'tok-muted');
+  appendLog(logBox, '─'.repeat(45), 'tok-muted');
+
+  const { tokens, lexErrors } = tokenize(sql);
+
+  tokens.forEach(t => {
+    const cls = t.type === 'IDENTIFICADOR' ? 'tok-muted'
+              : TYPES.has(t.type.toLowerCase()) ? 'tok-warn'
+              : t.type === 'CADENA' || t.type === 'NUMERO' ? 'tok-ok'
+              : 'tok-info';
+    appendLog(logBox, `  [L${t.line}] ${t.type.padEnd(14)} → "${t.value}"`, cls);
+  });
+
+  if (lexErrors.length) {
+    appendLog(logBox, '─'.repeat(45), 'tok-muted');
+    lexErrors.forEach(e => appendLog(logBox, `  ✗ Error léxico L${e.line}: carácter '${e.char}' no reconocido`, 'tok-err'));
+  }
+
+  if (tokens.length) {
+    tokCard.style.display = 'flex';
+    tokens.forEach((t, idx) => {
+      const isTipo = TYPES.has(t.type.toLowerCase());
+      const isKw   = KEYWORDS.has(t.type.toLowerCase());
+      const cls    = isTipo ? 'tok-warn' : isKw ? 'tt-type' : '';
+      tokBody.innerHTML += `<tr><td>${idx+1}</td><td class="${cls}">${t.type}</td><td>${escHtml(t.value)}</td><td>${t.line}</td></tr>`;
+    });
+  }
+
+  appendLog(logBox, '', '');
+  appendLog(logBox, '[ ANALIZADOR SINTÁCTICO ]', 'tok-info');
+  appendLog(logBox, `9 terminales declarados`, 'tok-muted');
+  appendLog(logBox, `${Object.keys(KEYWORDS).length} palabras reservadas`, 'tok-muted');
+  appendLog(logBox, '─'.repeat(45), 'tok-muted');
+
+  const parser = new Parser(tokens);
+  parser.parsePrograma();
+  parser.log.forEach(({ msg, cls }) => appendLog(logBox, msg, cls));
+
+  if (parser.errors.length) {
+    appendLog(logBox, '', '');
+    appendLog(logBox, '[ ERRORES SINTÁCTICOS ]', 'tok-err');
+    parser.errors.forEach(e => appendLog(logBox, '  ✗ ' + e, 'tok-err'));
+  }
+
+  const totalErrors = lexErrors.length + parser.errors.length;
+  if (totalErrors === 0) {
+    outBox.className = 'output-box ok';
+    let out = `Entrada:\n${sql}\n\n─────────────────────────────\nResultado: ✔ SINTAXIS VÁLIDA\n\n`;
+    out += `Sentencias reconocidas (${parser.valid.length}):\n`;
+    parser.valid.forEach((v, i) => { out += `  ${i+1}. ${v}\n`; });
+    out += `\nTokens procesados: ${tokens.length}`;
+    outBox.textContent = out;
+  } else {
+    outBox.className = 'output-box err';
+    let out = `Entrada:\n${sql}\n\n─────────────────────────────\nResultado: ✗ SE ENCONTRARON ERRORES\n\n`;
+    if (lexErrors.length)      out += `Errores léxicos:    ${lexErrors.length}\n`;
+    if (parser.errors.length)  out += `Errores sintácticos: ${parser.errors.length}\n`;
+    out += `\nDetalle:\n`;
+    [...lexErrors.map(e=>`[L${e.line}] Carácter no reconocido: '${e.char}'`), ...parser.errors]
+      .forEach((e,i) => { out += `  ${i+1}. ${e}\n`; });
+    outBox.textContent = out;
+  }
+
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+function appendLog(container, msg, cls) {
+  const span = document.createElement('span');
+  span.className = cls;
+  span.textContent = msg + '\n';
+  container.appendChild(span);
+}
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function resetOutput() {
+  document.getElementById('outputBox').className = 'output-box';
+  document.getElementById('outputBox').textContent = 'Esperando análisis...';
+  document.getElementById('logBox').innerHTML = 'Listo. Ingrese una consulta SQL y presione Analizar.\n';
+  document.getElementById('tokenCard').style.display = 'none';
+}
+function resetear() {
+  document.getElementById('sqlInput').value = '';
+  resetOutput();
+}
+document.getElementById('fileInput').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(event) {
+    document.getElementById('sqlInput').value = event.target.result;
+    document.getElementById('fileInfo').textContent = "Archivo cargado: " + file.name;
+    resetOutput();
+  };
+  reader.readAsText(file);
+});
+</script>
+</body>
+</html>
+
+
